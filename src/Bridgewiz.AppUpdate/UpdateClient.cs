@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Bridgewiz.AppUpdate;
 
@@ -14,8 +15,6 @@ namespace Bridgewiz.AppUpdate;
 /// </summary>
 public sealed class UpdateClient(HttpClient http, UpdateOptions options)
 {
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-
     /// <summary>The app this client checks for.</summary>
     public UpdateOptions Options { get; } = options;
 
@@ -32,10 +31,10 @@ public sealed class UpdateClient(HttpClient http, UpdateOptions options)
 
     // Read by the JSON serializer only.
     // ReSharper disable NotAccessedPositionalProperty.Local
-    private sealed record CheckRequest(string AppIdentity, int StateSeed);
+    internal sealed record CheckRequest(string AppIdentity, int StateSeed);
     // ReSharper restore NotAccessedPositionalProperty.Local
 
-    private sealed record CheckResponse(string? Version, string? DownloadUrl, string? ReleaseNotes, string? Sha256Hash, string? State);
+    internal sealed record CheckResponse(string? Version, string? DownloadUrl, string? ReleaseNotes, string? Sha256Hash, string? State);
 
     /// <summary>The newer version on the server, or null when the running version is the latest.</summary>
     /// <remarks>
@@ -54,13 +53,14 @@ public sealed class UpdateClient(HttpClient http, UpdateOptions options)
         try
         {
             using HttpResponseMessage response =
-                await http.PostAsJsonAsync(new Uri(Options.Server, "api/update"), new CheckRequest(identity, seed), Json, cts.Token);
+                await http.PostAsJsonAsync(new Uri(Options.Server, "api/update"), new CheckRequest(identity, seed),
+                    UpdateJsonContext.Default.CheckRequest, cts.Token);
             if (response.StatusCode == HttpStatusCode.NotFound)
                 throw new UpdateException($"{Options.AppName} is not on the update server yet.");
             if (!response.IsSuccessStatusCode)
                 throw new UpdateException($"The update server answered {(int)response.StatusCode} {response.ReasonPhrase}.");
 
-            CheckResponse? body = await response.Content.ReadFromJsonAsync<CheckResponse>(Json, cts.Token);
+            CheckResponse? body = await response.Content.ReadFromJsonAsync(UpdateJsonContext.Default.CheckResponse, cts.Token);
             return Interpret(body, seed, current);
         }
         catch (OperationCanceledException e) when (!cancel.IsCancellationRequested)
@@ -201,3 +201,11 @@ public sealed class UpdateClient(HttpClient http, UpdateOptions options)
             ? new Version(v.Major, v.Minor, Math.Max(v.Build, 0), v.Revision)
             : new Version(v.Major, v.Minor, Math.Max(v.Build, 0));
 }
+
+/// <summary>
+/// The protocol's JSON, generated at compile time: Native AOT and trimmed apps have no reflection-based serializer.
+/// </summary>
+[JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
+[JsonSerializable(typeof(UpdateClient.CheckRequest))]
+[JsonSerializable(typeof(UpdateClient.CheckResponse))]
+internal sealed partial class UpdateJsonContext : JsonSerializerContext;

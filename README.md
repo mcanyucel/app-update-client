@@ -36,8 +36,10 @@ if (await prompt.CheckNowAsync(mainWindow)) mainWindow.Close();
 
 Every flow returns true when the installer has started; the app then closes, so that the installer can replace its
 files. `CheckOnStartupAsync` stays quiet when there is no update or the server can't be reached, and doesn't offer a
-version the user skipped. `IUpdateSettings` keeps the user's choices (check at startup, the skipped version) in the
+version the user skipped; set `StartupCheckFailed` to log its failures. `IUpdateSettings` keeps the user's choices (check at startup, the skipped version) in the
 app's own settings.
+
+Both packages work in apps published with Native AOT.
 
 Without Avalonia, use `UpdateClient` directly: `CheckAsync`, `DownloadAsync`, `StartInstaller`, and `CleanUp` at
 startup to remove the installers of earlier updates.

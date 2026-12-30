@@ -23,6 +23,9 @@ public sealed class UpdatePrompt(UpdateClient client, IUpdateSettings settings)
     /// </summary>
     public Func<Task<bool>>? BeforeInstall { get; init; }
 
+    /// <summary>Called when the startup check fails, which the user isn't told about: log it here.</summary>
+    public Action<UpdateException>? StartupCheckFailed { get; init; }
+
     /// <summary>
     /// At startup: removes old installers, then looks for an update unless the user turned that off. Quiet when there
     /// is none or the server can't be reached (offline, no VPN); only an update the user hasn't skipped is offered.
@@ -40,6 +43,7 @@ public sealed class UpdatePrompt(UpdateClient client, IUpdateSettings settings)
         catch (UpdateException e)
         {
             Trace.WriteLine($"Update check: {e.Message}");
+            StartupCheckFailed?.Invoke(e);
             return false;
         }
         return update is not null && !IsSkipped(update, settings.SkippedVersion) && await OfferAsync(owner, update);
